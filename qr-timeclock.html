@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>打卡系統</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --border: #e8e5df;
+  --text: #1a1917;
+  --muted: #9b9690;
+  --accent: #c8603a;
+  --accent-light: #f5ede8;
+  --green: #3a7c5a;
+  --green-light: #e8f4ee;
+  --mono: 'DM Mono', monospace;
+  --sans: 'Noto Sans TC', sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  font-size: 14px;
+}
+
+/* ── 打卡頁面（員工掃描後看到的） ── */
+#punchPage {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 40px 24px;
+  text-align: center;
+}
+
+.punch-icon { font-size: 5rem; margin-bottom: 20px; }
+
+.punch-status {
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 2px;
+  margin-bottom: 12px;
+}
+.punch-status.in  { color: var(--green); }
+.punch-status.out { color: var(--accent); }
+
+.punch-time {
+  font-family: var(--mono);
+  font-size: 1.3rem;
+  color: var(--muted);
+  margin-bottom: 32px;
+}
+
+.punch-back {
+  background: var(--text);
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 14px 36px;
+  font-family: var(--sans);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.punch-back:hover { background: var(--accent); }
+
+/* ── 管理頁面 ── */
+#adminPage {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 32px 24px 60px;
+}
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 36px;
+  padding-bottom: 20px;
+  border-bottom: 1.5px solid var(--text);
+}
+.header-title { font-size: 1.05rem; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; }
+.header-clock { font-family: var(--mono); font-size: 0.9rem; color: var(--muted); }
+
+.cols { display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: start; }
+
+.section-label { font-size: 0.65rem; letter-spacing: 3px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px; margin-bottom: 16px; }
+
+/* QR display */
+.qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+#qrcode { padding: 14px; background: white; border: 1px solid var(--border); border-radius: 10px; display: inline-block; }
+.qr-hint { font-size: 0.75rem; color: var(--muted); text-align: center; line-height: 1.6; }
+
+.btn {
+  border: none; border-radius: 7px; font-family: var(--sans);
+  font-size: 0.8rem; font-weight: 700; cursor: pointer;
+  transition: all 0.15s; padding: 8px 16px; white-space: nowrap;
+}
+.btn-dl { background: transparent; border: 1px solid var(--border); color: var(--muted); width: 100%; }
+.btn-dl:hover { border-color: var(--text); color: var(--text); }
+
+/* Status card */
+.status-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.status-dot {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.status-dot.in  { background: var(--green); box-shadow: 0 0 0 4px var(--green-light); }
+.status-dot.out { background: var(--muted); }
+.status-text { font-size: 0.85rem; }
+.status-text strong { display: block; font-size: 1rem; margin-bottom: 2px; }
+
+/* Stats */
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.stat-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px; text-align: center; }
+.stat-num { font-family: var(--mono); font-size: 1.5rem; font-weight: 500; color: var(--ink); line-height: 1; }
+.stat-num.h { color: var(--accent); }
+.stat-label { font-size: 0.62rem; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-top: 5px; }
+
+/* Month nav */
+.month-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.month-nav button {
+  background: none; border: 1px solid var(--border); border-radius: 6px;
+  width: 28px; height: 28px; cursor: pointer; color: var(--muted);
+  transition: all 0.15s; display: flex; align-items: center; justify-content: center; font-size: 0.8rem;
+}
+.month-nav button:hover { border-color: var(--text); color: var(--text); }
+.month-label { font-family: var(--mono); font-size: 0.9rem; font-weight: 500; min-width: 80px; text-align: center; }
+
+/* Table */
+.table-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.table-toolbar { display: flex; align-items: center; justify-content: flex-end; padding: 14px 18px; border-bottom: 1px solid var(--border); gap: 8px; }
+.btn-sm { padding: 6px 14px; font-size: 0.75rem; border-radius: 6px; border: none; cursor: pointer; font-family: var(--sans); font-weight: 600; transition: all 0.15s; }
+.btn-csv { background: var(--green-light); color: var(--green); }
+.btn-csv:hover { background: var(--green); color: white; }
+.btn-clr { background: var(--accent-light); color: var(--accent); }
+.btn-clr:hover { background: var(--accent); color: white; }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+thead th { padding: 10px 18px; text-align: left; font-size: 0.62rem; letter-spacing: 2.5px; text-transform: uppercase; color: var(--muted); background: var(--bg); border-bottom: 1px solid var(--border); font-weight: 500; }
+tbody tr { border-bottom: 1px solid var(--border); transition: background 0.1s; }
+tbody tr:last-child { border-bottom: none; }
+tbody tr:hover { background: var(--bg); }
+tbody td { padding: 11px 18px; font-size: 0.84rem; }
+
+.tag { display: inline-block; padding: 2px 9px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; }
+.tag-in  { background: var(--green-light); color: var(--green); }
+.tag-out { background: var(--accent-light); color: var(--accent); }
+
+.del-btn { background: none; border: none; color: var(--border); cursor: pointer; font-size: 0.9rem; padding: 2px 6px; border-radius: 4px; transition: all 0.15s; }
+.del-btn:hover { color: var(--accent); background: var(--accent-light); }
+.empty { text-align: center; padding: 36px 20px; color: var(--muted); font-size: 0.82rem; }
+
+/* Toast */
+#toast {
+  position: fixed; bottom: 28px; left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--text); color: white;
+  padding: 10px 22px; border-radius: 30px;
+  font-size: 0.82rem; font-weight: 500;
+  opacity: 0; transition: all 0.25s;
+  pointer-events: none; white-space: nowrap; z-index: 999;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.ok  { background: var(--green); }
+#toast.err { background: var(--accent); }
+
+@media (max-width: 660px) {
+  .cols { grid-template-columns: 1fr; }
+  .stats-grid { grid-template-columns: repeat(3, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- ══ 打卡結果頁（員工掃描後看到） ══ -->
+<div id="punchPage">
+  <div class="punch-icon" id="punchIcon"></div>
+  <div class="punch-status" id="punchStatus"></div>
+  <div class="punch-time" id="punchTime"></div>
+  <button class="punch-back" onclick="showAdmin()">← 返回管理頁</button>
+</div>
+
+<!-- ══ 管理頁 ══ -->
+<div id="adminPage">
+  <div class="header">
+    <div class="header-title">打卡系統</div>
+    <div class="header-clock" id="clock">—</div>
+  </div>
+
+  <div class="cols">
+
+    <!-- 左：QR Code -->
+    <div>
+      <div class="section-label">打卡 QR Code</div>
+      <div class="card">
+        <div class="qr-wrap">
+          <div id="qrcode"></div>
+          <div class="qr-hint">員工掃描此 QR Code<br>第一次→上班，第二次→下班</div>
+          <button class="btn btn-dl" onclick="downloadQR()">⬇ 下載 QR Code</button>
+        </div>
+      </div>
+
+      <!-- 今日狀態 -->
+      <div class="section-label">今日狀態</div>
+      <div class="status-card" id="statusCard">
+        <div class="status-dot out" id="statusDot"></div>
+        <div class="status-text" id="statusText">
+          <strong>尚未打卡</strong>
+          <span style="color:var(--muted)">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右：統計 + 紀錄 -->
+    <div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-num" id="sDays">0</div>
+          <div class="stat-label">出勤天數</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num h" id="sHours">0h</div>
+          <div class="stat-label">本月時數</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" id="sRecords">0</div>
+          <div class="stat-label">打卡次數</div>
+        </div>
+      </div>
+
+      <div class="month-nav">
+        <button onclick="changeMonth(-1)">‹</button>
+        <div class="month-label" id="monthLabel"></div>
+        <button onclick="changeMonth(1)">›</button>
+      </div>
+
+      <div class="table-card">
+        <div class="table-toolbar">
+          <button class="btn-sm btn-csv" onclick="exportCSV()">匯出 CSV</button>
+          <button class="btn-sm btn-clr" onclick="clearMonth()">清除本月</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>日期</th>
+                <th>上班時間</th>
+                <th>下班時間</th>
+                <th>工時</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+          <div class="empty" id="empty" style="display:none;">本月尚無打卡紀錄</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ── 資料結構：每天一筆 {date, fullDate, ym, inTime, inTs, outTime, outTs} ──
+let records = JSON.parse(localStorage.getItem('tc3') || '[]');
+
+const _n = new Date();
+let viewYear  = _n.getFullYear();
+let viewMonth = _n.getMonth();
+
+// ── Clock ──────────────────────────────────────────────
+function tick() {
+  const d = new Date();
+  document.getElementById('clock').textContent =
+    d.toLocaleDateString('zh-TW', {year:'numeric', month:'2-digit', day:'2-digit'}) + '　' +
+    d.toLocaleTimeString('zh-TW', {hour12: false});
+}
+setInterval(tick, 1000); tick();
+
+// ── QR Code（固定內容，就是這個頁面的 punch action） ──
+(function initQR() {
+  // QR code 內容：掃描後跳到同頁面帶 ?punch=1 參數
+  const url = window.location.href.split('?')[0] + '?punch=1';
+  new QRCode(document.getElementById('qrcode'), {
+    text: url,
+    width: 200, height: 200,
+    colorDark: '#1a1917', colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.H
+  });
+})();
+
+function downloadQR() {
+  const canvas = document.querySelector('#qrcode canvas');
+  if (!canvas) return;
+  const a = document.createElement('a');
+  a.download = '打卡QRCode.png';
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+}
+
+// ── 日期 helpers ──────────────────────────────────────
+function monthKey(y, m) { return `${y}-${String(m+1).padStart(2,'0')}`; }
+
+function todayStr() {
+  return new Date().toLocaleDateString('zh-TW', {year:'numeric', month:'2-digit', day:'2-digit'});
+}
+function todayShort() {
+  return new Date().toLocaleDateString('zh-TW', {month:'2-digit', day:'2-digit'});
+}
+function nowTime() {
+  return new Date().toLocaleTimeString('zh-TW', {hour12: false});
+}
+function nowTs() { return Date.now(); }
+
+// ── 打卡邏輯 ──────────────────────────────────────────
+function doPunch() {
+  const today = todayStr();
+  const ym    = monthKey(new Date().getFullYear(), new Date().getMonth());
+  let rec = records.find(r => r.fullDate === today);
+
+  if (!rec) {
+    // 第一次：上班
+    rec = {
+      id: Date.now(),
+      fullDate: today,
+      dateShort: todayShort(),
+      ym,
+      inTime: nowTime(),
+      inTs: nowTs(),
+      outTime: null,
+      outTs: null
+    };
+    records.unshift(rec);
+    save();
+    showPunchResult('in', rec.inTime);
+  } else if (!rec.outTime) {
+    // 第二次：下班
+    rec.outTime = nowTime();
+    rec.outTs   = nowTs();
+    save();
+    showPunchResult('out', rec.outTime);
+  } else {
+    // 今天已打完兩次
+    showPunchResult('done', null);
+  }
+
+  // 同步 view 到當月
+  const n = new Date();
+  viewYear = n.getFullYear(); viewMonth = n.getMonth();
+  renderTable();
+}
+
+// ── 打卡結果頁 ────────────────────────────────────────
+function showPunchResult(type, time) {
+  document.getElementById('adminPage').style.display = 'none';
+  document.getElementById('punchPage').style.display = 'flex';
+
+  const icon   = document.getElementById('punchIcon');
+  const status = document.getElementById('punchStatus');
+  const timeEl = document.getElementById('punchTime');
+
+  if (type === 'in') {
+    icon.textContent   = '✅';
+    status.textContent = '上班打卡完成';
+    status.className   = 'punch-status in';
+    timeEl.textContent = time;
+  } else if (type === 'out') {
+    icon.textContent   = '🏁';
+    status.textContent = '下班打卡完成';
+    status.className   = 'punch-status out';
+    timeEl.textContent = time;
+  } else {
+    icon.textContent   = '☑️';
+    status.textContent = '今日已打卡完畢';
+    status.className   = 'punch-status';
+    timeEl.textContent = '上下班均已記錄';
+  }
+}
+
+function showAdmin() {
+  document.getElementById('punchPage').style.display = 'none';
+  document.getElementById('adminPage').style.display = 'block';
+  // 清除網址參數
+  history.replaceState(null, '', window.location.pathname);
+  updateStatusCard();
+  renderTable();
+}
+
+// ── 今日狀態 ──────────────────────────────────────────
+function updateStatusCard() {
+  const today = todayStr();
+  const rec   = records.find(r => r.fullDate === today);
+  const dot   = document.getElementById('statusDot');
+  const text  = document.getElementById('statusText');
+
+  if (!rec) {
+    dot.className = 'status-dot out';
+    text.innerHTML = '<strong>尚未打卡</strong><span style="color:var(--muted)">—</span>';
+  } else if (!rec.outTime) {
+    dot.className = 'status-dot in';
+    text.innerHTML = `<strong>上班中</strong><span style="color:var(--muted)">上班：${rec.inTime}</span>`;
+  } else {
+    dot.className = 'status-dot out';
+    const hrs = ((rec.outTs - rec.inTs) / 3600000).toFixed(1);
+    text.innerHTML = `<strong>已下班</strong><span style="color:var(--muted)">${rec.inTime} – ${rec.outTime}　共 ${hrs}h</span>`;
+  }
+}
+
+// ── 月份 ──────────────────────────────────────────────
+function changeMonth(d) {
+  viewMonth += d;
+  if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+  if (viewMonth < 0)  { viewMonth = 11; viewYear--; }
+  renderTable();
+}
+
+// ── 統計 & 表格 ───────────────────────────────────────
+function renderTable() {
+  const mk = monthKey(viewYear, viewMonth);
+  document.getElementById('monthLabel').textContent = `${viewYear} / ${String(viewMonth+1).padStart(2,'0')}`;
+
+  const monthRecs = records.filter(r => r.ym === mk);
+  const completedRecs = monthRecs.filter(r => r.inTime && r.outTime);
+
+  // Stats
+  const days  = monthRecs.filter(r => r.inTime).length;
+  const total = completedRecs.reduce((s, r) => s + (r.outTs - r.inTs) / 3600000, 0);
+  document.getElementById('sDays').textContent    = days;
+  document.getElementById('sHours').textContent   = total > 0 ? total.toFixed(1) + 'h' : '0h';
+  document.getElementById('sRecords').textContent = monthRecs.length;
+
+  const tbody = document.getElementById('tbody');
+  const empty = document.getElementById('empty');
+
+  if (monthRecs.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = monthRecs.map(r => {
+    const hrs = (r.inTime && r.outTime)
+      ? ((r.outTs - r.inTs) / 3600000).toFixed(1) + 'h'
+      : '<span style="color:var(--muted)">—</span>';
+    const outDisp = r.outTime || '<span style="color:var(--muted)">未下班</span>';
+    return `
+      <tr>
+        <td style="font-family:var(--mono);font-size:0.82rem;color:var(--muted);">${r.dateShort}</td>
+        <td style="font-family:var(--mono);">${r.inTime || '—'}</td>
+        <td style="font-family:var(--mono);">${outDisp}</td>
+        <td style="font-family:var(--mono);color:var(--accent);font-weight:500;">${hrs}</td>
+        <td><button class="del-btn" onclick="deleteRecord(${r.id})">×</button></td>
+      </tr>`;
+  }).join('');
+}
+
+function deleteRecord(id) {
+  records = records.filter(r => r.id !== id);
+  save(); updateStatusCard(); renderTable();
+}
+
+function clearMonth() {
+  const mk = monthKey(viewYear, viewMonth);
+  if (!confirm(`確定清除 ${viewYear}/${String(viewMonth+1).padStart(2,'0')} 的所有紀錄？`)) return;
+  records = records.filter(r => r.ym !== mk);
+  save(); updateStatusCard(); renderTable();
+}
+
+function save() { localStorage.setItem('tc3', JSON.stringify(records)); }
+
+// ── 匯出 CSV ──────────────────────────────────────────
+function exportCSV() {
+  const mk   = monthKey(viewYear, viewMonth);
+  const rows = records.filter(r => r.ym === mk);
+  if (!rows.length) { toast('本月無紀錄', 'err'); return; }
+
+  const bom    = '\uFEFF';
+  const header = ['日期', '上班時間', '下班時間', '工時(h)'];
+  const body   = rows.map(r => {
+    const hrs = (r.inTime && r.outTime) ? ((r.outTs - r.inTs) / 3600000).toFixed(2) : '';
+    return [r.fullDate, r.inTime || '', r.outTime || '', hrs];
+  });
+  const csv = bom + [header, ...body].map(row => row.map(c => `"${c}"`).join(',')).join('\n');
+  const a   = document.createElement('a');
+  a.href    = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8;'}));
+  a.download = `打卡紀錄_${viewYear}-${String(viewMonth+1).padStart(2,'0')}.csv`;
+  a.click();
+  toast('已匯出 CSV', 'ok');
+}
+
+// ── Toast ─────────────────────────────────────────────
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = `show ${type}`;
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.className = '', 2400);
+}
+
+// ── 啟動：判斷是否為打卡掃描進入 ──────────────────────
+(function init() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('punch') === '1') {
+    doPunch();
+  } else {
+    updateStatusCard();
+    renderTable();
+  }
+})();
+</script>
+</body>
+</html>
